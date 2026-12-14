@@ -9,9 +9,10 @@ $fn = 64;
 /* [Parois] */
 wall        = 2.4;   // epaisseur des parois
 floor_t     = 2.0;   // epaisseur du fond
-box_h       = 32;    // hauteur totale de la partie basse (hors couvercle)
+box_h       = 45;    // hauteur totale de la partie basse (hors couvercle)
 corner_r    = 4;     // rayon des angles exterieurs
-gap         = 4;     // jeu entre Uno, telecommande et parois
+gap         = 4;     // jeu entre composants et parois
+uno_remote_gap = 12; // espace entre le bord DIGITAL de l'Uno et la telecommande
 
 /* [Arduino Uno] */
 uno_l       = 68.6;  // longueur du PCB (cote USB/jack = x mini)
@@ -42,9 +43,12 @@ cradle_h    = 8;     // hauteur du berceau qui tient la telecommande
 cradle_t    = 2;     // epaisseur de l'anneau du berceau
 // encoches du boitier rond (haut/bas sur ta photo), entraxe mesure dans le
 // couvercle de l'ancien projet : 50 mm
-notch_pitch = 50;    // A VERIFIER
-notch_w     = 6;     // largeur des ergots qui viennent dans les encoches
-use_notch_keys = true; // ergots anti-rotation dans les encoches
+// Fixation : 2 vis M3 verticales a travers les encoches du boitier rond
+// (comme dans le couvercle de l'ancien projet, entraxe 50 mm), vissees dans
+// un socle plein sous la telecommande.
+notch_pitch = 50;    // A VERIFIER : entraxe des 2 encoches/trous de vis
+pad_h       = 5;     // epaisseur du socle sous la telecommande
+screw_pilot = 2.6;   // avant-trou M3 autotaraudeuse (3.2 + ecrou sinon)
 
 /* [Couvercle] */
 lid_boss_d  = 7;     // bossages d'angle pour visser le futur couvercle
@@ -55,7 +59,7 @@ remote_area = remote_d + 2 * (remote_clr + cradle_t);
 uno_x = gap;
 uno_y = gap;
 remote_cx = uno_x + remote_off_x;
-remote_cy = uno_y + uno_w + gap + remote_area / 2;
+remote_cy = uno_y + uno_w + uno_remote_gap + remote_area / 2;
 
 in_l = max(uno_x + uno_l + gap, remote_cx + remote_area / 2 + gap,
            remote_area + 2 * gap);                       // interieur en x
@@ -99,24 +103,23 @@ module uno_cutouts() {
 }
 
 module remote_cradle() {
+    base = floor_t + pad_h;            // la telecommande repose ici
     translate([remote_cx, remote_cy, 0]) {
         difference() {
-            cylinder(d = remote_area, h = floor_t + cradle_h);
-            translate([0, 0, floor_t])
+            cylinder(d = remote_area, h = base + cradle_h);
+            translate([0, 0, base])
                 cylinder(d = remote_d + 2*remote_clr, h = cradle_h + 1);
             // fente pour faire passer les fils vers les broches 2-4 de l'Uno
             rotate([0, 0, wire_slot_a])
-                translate([remote_area/2 - cradle_t - remote_clr - 1, -6, floor_t])
+                translate([remote_area/2 - cradle_t - remote_clr - 1, -6, base])
                     cube([cradle_t + remote_clr + 2, 12, cradle_h + 1]);
             // trou au fond pour pousser la telecommande et la sortir
-            cylinder(d = 15, h = floor_t * 3, center = true);
+            cylinder(d = 15, h = 3 * base, center = true);
+            // avant-trous des 2 vis de fixation (encoches haut/bas)
+            for (s = [-1, 1])
+                translate([0, s * notch_pitch / 2, floor_t * 0.5])
+                    cylinder(d = screw_pilot, h = base);
         }
-        // ergots anti-rotation dans les encoches haut/bas
-        if (use_notch_keys)
-            for (a = [90, 270])   // haut et bas, comme sur la photo
-                rotate([0, 0, a])
-                    translate([remote_d/2 - 3, -notch_w/2, floor_t - 0.01])
-                        cube([3 + remote_clr + 0.5, notch_w, cradle_h]);
     }
 }
 
@@ -143,4 +146,4 @@ difference() {
 
 // Apercu des composants (F5 uniquement, n'apparait pas dans l'export STL)
 %translate([uno_x, uno_y, floor_t + standoff_h]) cube([uno_l, uno_w, uno_pcb_t]);
-%translate([remote_cx, remote_cy, floor_t]) cylinder(d = remote_d, h = 20);
+%translate([remote_cx, remote_cy, floor_t + pad_h]) cylinder(d = remote_d, h = 20);
