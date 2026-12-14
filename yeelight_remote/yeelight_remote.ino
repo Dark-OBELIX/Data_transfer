@@ -20,6 +20,7 @@
  *   t+N / t-N  temperature de couleur : N crans bouton enfonce
  *   d MS       duree d'une phase de quadrature en ms (defaut 5)
  *   inv        inverse le sens de rotation
+ *   m          bascule demi-sequence / sequence complete par cran
  *   h          aide
  */
 
@@ -40,17 +41,32 @@ void openContact(uint8_t pin) {    // relache la ligne (Hi-Z)
 }
 
 // --- Un cran d'encodeur ---------------------------------------------------
-// Repos (cran) : A et B ouverts. Sequence d'un cran :
-//   sens 1 : A ferme, B ferme, A ouvert, B ouvert
-//   sens 2 : B ferme, A ferme, B ouvert, A ouvert
-void oneDetent(bool cw) {
+// L'encodeur d'origine ALTERNE : un cran sur deux A et B sont fermes sur C,
+// un cran sur deux ils sont ouverts (15 impulsions / 30 crans).
+// Un cran = une demi-sequence de quadrature :
+//   depuis "ouvert" : sens 1 -> A ferme puis B ferme ; sens 2 -> B puis A
+//   depuis "ferme"  : sens 1 -> A ouvert puis B ouvert ; sens 2 -> B puis A
+// halfStepMode = false -> sequence complete par cran (encodeur 20/20).
+bool halfStepMode = true;
+bool linesClosed  = false;   // etat courant emule de A/B
+
+void halfStep(bool cw) {
   if (inverted) cw = !cw;
   uint8_t first  = cw ? PIN_A : PIN_B;
   uint8_t second = cw ? PIN_B : PIN_A;
-  closeContact(first);  delay(phaseMs);
-  closeContact(second); delay(phaseMs);
-  openContact(first);   delay(phaseMs);
-  openContact(second);  delay(phaseMs);
+  if (!linesClosed) {
+    closeContact(first);  delay(phaseMs);
+    closeContact(second); delay(phaseMs);
+  } else {
+    openContact(first);   delay(phaseMs);
+    openContact(second);  delay(phaseMs);
+  }
+  linesClosed = !linesClosed;
+}
+
+void oneDetent(bool cw) {
+  halfStep(cw);
+  if (!halfStepMode) halfStep(cw);
 }
 
 void rotate(int steps) {
@@ -89,6 +105,7 @@ void help() {
   Serial.println(F("  t+N / t-N  temperature, N crans (bouton enfonce)"));
   Serial.println(F("  d MS       duree d'une phase (ms)"));
   Serial.println(F("  inv        inverse le sens"));
+  Serial.println(F("  m          demi-sequence <-> sequence complete"));
   Serial.println(F("  h          aide"));
 }
 
@@ -115,6 +132,10 @@ void loop() {
   } else if (cmd == "inv") {
     inverted = !inverted;
     Serial.print(F("Sens inverse : ")); Serial.println(inverted ? "oui" : "non");
+  } else if (cmd == "m") {
+    halfStepMode = !halfStepMode;
+    Serial.println(halfStepMode ? F("Mode : demi-sequence par cran")
+                                : F("Mode : sequence complete par cran"));
   } else if (cmd.startsWith("d")) {
     int v = cmd.substring(1).toInt();
     if (v > 0 && v < 500) phaseMs = v;

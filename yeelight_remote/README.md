@@ -72,6 +72,10 @@ de niveau.
 
 ### Encodeur d'origine : le laisser ou le dessouder ?
 
+Mesuré : l'encodeur **alterne** d'un cran à l'autre entre « A et B fermés sur C »
+et « A et B ouverts » (type 15 impulsions / 30 crans). Un cran = une
+demi-séquence de quadrature (mode par défaut du sketch, commande `m` pour changer).
+
 On peut le laisser en place et souder les fils sur ses pads, **à condition qu'il
 soit posé sur un cran où A et B sont ouverts** (vérifiable au multimètre : A et
 B à ~3 V). Si un contact reste fermé au repos, l'Arduino ne peut plus relâcher
@@ -91,6 +95,7 @@ propre si la télécommande devient « Arduino-only »).
 | `t+3`/`t-3` | température de couleur (bouton maintenu + rotation) |
 | `d 10`      | phase de quadrature à 10 ms (si des crans sont ratés)|
 | `inv`       | inverse le sens si `+` baisse au lieu de monter     |
+| `m`         | bascule demi-séquence / séquence complète par cran  |
 | `h`         | aide                                                |
 
 ### Réglages si ça ne réagit pas bien
