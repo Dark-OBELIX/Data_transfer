@@ -16,14 +16,21 @@ export ARDUINO_DIRECTORIES_USER="$HERE/.arduino/user"
 export PATH="$BIN:$PATH"
 
 if ! command -v arduino-cli >/dev/null; then
-  echo ">> Installation de arduino-cli dans $BIN"
+  echo ">> Installation de arduino-cli (depuis GitHub) dans $BIN"
   mkdir -p "$BIN"
-  curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh \
-    | BINDIR="$BIN" sh
+  TAG="${ARDUINO_CLI_VERSION:-1.6.0}"
+  curl -fSL "https://github.com/arduino/arduino-cli/releases/download/v${TAG}/arduino-cli_${TAG}_Linux_64bit.tar.gz" \
+    | tar -xz -C "$BIN" arduino-cli
 fi
 arduino-cli version
 
 echo ">> Installation du coeur arduino:avr"
+if ! getent hosts downloads.arduino.cc >/dev/null; then
+  echo "!! downloads.arduino.cc ne se resout pas (DNS). Le coeur AVR vient de la."
+  echo "   Verifie un eventuel bloqueur DNS (Pi-hole, AdGuard...) ou teste :"
+  echo "   resolvectl query downloads.arduino.cc"
+  exit 1
+fi
 arduino-cli core update-index
 arduino-cli core install arduino:avr
 
