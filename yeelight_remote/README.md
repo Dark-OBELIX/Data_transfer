@@ -96,6 +96,13 @@ propre si la télécommande devient « Arduino-only »).
 | `d 10`      | phase de quadrature à 10 ms (si des crans sont ratés)|
 | `inv`       | inverse le sens si `+` baisse au lieu de monter     |
 | `m`         | bascule demi-séquence / séquence complète par cran  |
+| `max`/`min` | luminosité au maximum / au minimum                  |
+| `b 50`      | luminosité à 50 % (repart de la butée basse)        |
+| `froid`/`chaud` | température la plus froide / la plus chaude     |
+| `c 30`      | température à 30 % (0 = chaud, 100 = froid)         |
+
+Calibration mesurée : 16 crans pour toute la plage de luminosité, 16 crans pour
+toute la plage de température (`BRI_STEPS`, `TEMP_STEPS` dans le sketch).
 | `h`         | aide                                                |
 
 ### Réglages si ça ne réagit pas bien

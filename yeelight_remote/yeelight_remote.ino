@@ -19,6 +19,10 @@
  *   +N / -N    luminosite : N crans dans un sens ou l'autre (defaut 1)
  *   t+N / t-N  temperature de couleur : N crans bouton enfonce
  *   d MS       duree d'une phase de quadrature en ms (defaut 5)
+ *   max / min  luminosite au maximum / au minimum
+ *   b P        luminosite absolue, P en % (0-100)
+ *   froid / chaud  temperature au plus froid / au plus chaud
+ *   c P        temperature absolue, P en % (0 = chaud, 100 = froid)
  *   inv        inverse le sens de rotation
  *   m          bascule demi-sequence / sequence complete par cran
  *   h          aide
@@ -29,6 +33,13 @@ const uint8_t PIN_B  = 3;
 const uint8_t PIN_SW = 4;
 
 uint16_t phaseMs  = 5;      // duree de chaque etat de quadrature
+
+// Calibration mesuree : nombre de crans pour parcourir toute la plage.
+const int BRI_STEPS  = 16;
+const int TEMP_STEPS = 16;
+const int MARGIN     = 4;   // crans en plus pour etre sur d'atteindre la butee
+// Sens qui rechauffe la couleur : -1 si "t-" rend plus chaud, +1 sinon.
+const int TEMP_WARM_DIR = -1;
 bool     inverted = false;  // inverse CW/CCW si le sens est faux
 
 // --- Emulation drain ouvert ---------------------------------------------
@@ -89,6 +100,24 @@ void rotatePressed(int steps) {
   openContact(PIN_SW);  delay(80);
 }
 
+// --- Commandes absolues : on part d'une butee puis on remonte --------------
+int pctToSteps(int pct, int fullRange) {
+  pct = constrain(pct, 0, 100);
+  return (pct * fullRange + 50) / 100;   // arrondi
+}
+
+void setBrightness(int pct) {
+  rotate(-(BRI_STEPS + MARGIN));          // butee basse
+  int n = pctToSteps(pct, BRI_STEPS);
+  if (n > 0) rotate(n);
+}
+
+void setTemperature(int pct) {           // 0 = le plus chaud, 100 = le plus froid
+  rotatePressed(TEMP_WARM_DIR * (TEMP_STEPS + MARGIN));
+  int n = pctToSteps(pct, TEMP_STEPS);
+  if (n > 0) rotatePressed(-TEMP_WARM_DIR * n);
+}
+
 // --- Interface serie --------------------------------------------------------
 int parseSteps(const String &s) {     // "+3" -> 3, "-" -> -1, "" -> 1
   if (s.length() == 0) return 1;
@@ -104,6 +133,10 @@ void help() {
   Serial.println(F("  +N / -N    luminosite, N crans"));
   Serial.println(F("  t+N / t-N  temperature, N crans (bouton enfonce)"));
   Serial.println(F("  d MS       duree d'une phase (ms)"));
+  Serial.println(F("  max / min  luminosite max / min"));
+  Serial.println(F("  b P        luminosite a P % (0-100)"));
+  Serial.println(F("  froid / chaud  temperature extreme"));
+  Serial.println(F("  c P        temperature a P % (0 chaud, 100 froid)"));
   Serial.println(F("  inv        inverse le sens"));
   Serial.println(F("  m          demi-sequence <-> sequence complete"));
   Serial.println(F("  h          aide"));
@@ -140,6 +173,26 @@ void loop() {
     int v = cmd.substring(1).toInt();
     if (v > 0 && v < 500) phaseMs = v;
     Serial.print(F("Phase = ")); Serial.print(phaseMs); Serial.println(F(" ms"));
+  } else if (cmd == "max") {
+    rotate(BRI_STEPS + MARGIN);
+    Serial.println(F("OK luminosite max"));
+  } else if (cmd == "min") {
+    rotate(-(BRI_STEPS + MARGIN));
+    Serial.println(F("OK luminosite min"));
+  } else if (cmd == "chaud") {
+    rotatePressed(TEMP_WARM_DIR * (TEMP_STEPS + MARGIN));
+    Serial.println(F("OK temperature chaude"));
+  } else if (cmd == "froid") {
+    rotatePressed(-TEMP_WARM_DIR * (TEMP_STEPS + MARGIN));
+    Serial.println(F("OK temperature froide"));
+  } else if (cmd.startsWith("b ")) {
+    int p = cmd.substring(2).toInt();
+    setBrightness(p);
+    Serial.print(F("OK luminosite ")); Serial.print(constrain(p, 0, 100)); Serial.println(F(" %"));
+  } else if (cmd.startsWith("c ")) {
+    int p = cmd.substring(2).toInt();
+    setTemperature(p);
+    Serial.print(F("OK temperature ")); Serial.print(constrain(p, 0, 100)); Serial.println(F(" %"));
   } else if (cmd.startsWith("t")) {
     int n = parseSteps(cmd.substring(1));
     rotatePressed(n);
