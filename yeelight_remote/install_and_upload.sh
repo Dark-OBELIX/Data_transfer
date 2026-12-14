@@ -3,6 +3,7 @@
 # sur l'Arduino Uno.
 #   ./install_and_upload.sh            -> installe + compile
 #   ./install_and_upload.sh upload     -> installe + compile + televerse
+#   ./install_and_upload.sh monitor    -> moniteur serie seul (Ctrl+C pour quitter)
 #   PORT=/dev/ttyUSB0 ./install_and_upload.sh upload  -> port force
 set -euo pipefail
 
@@ -14,6 +15,18 @@ export ARDUINO_DIRECTORIES_DATA="$HERE/.arduino/data"
 export ARDUINO_DIRECTORIES_DOWNLOADS="$HERE/.arduino/staging"
 export ARDUINO_DIRECTORIES_USER="$HERE/.arduino/user"
 export PATH="$BIN:$PATH"
+
+find_port() {
+  local p="${PORT:-}"
+  [ -n "$p" ] || p=$(ls /dev/ttyACM* /dev/ttyUSB* 2>/dev/null | head -1)
+  echo "$p"
+}
+
+if [ "${1:-}" = "monitor" ]; then
+  P=$(find_port); [ -n "$P" ] || { echo "!! Aucun Arduino detecte."; exit 1; }
+  echo ">> Moniteur sur $P (Ctrl+C pour quitter)"
+  exec arduino-cli monitor -p "$P" -c baudrate=115200
+fi
 
 if ! command -v arduino-cli >/dev/null; then
   echo ">> Installation de arduino-cli (depuis GitHub) dans $BIN"
@@ -53,5 +66,4 @@ fi
 
 echo ">> Televersement sur $PORT"
 arduino-cli upload -p "$PORT" --fqbn "$FQBN" "$SKETCH_DIR"
-echo ">> Fait. Moniteur serie : arduino-cli monitor -p $PORT -c baudrate=115200"
-echo "   (Ctrl+C pour quitter)"
+echo ">> Fait. Moniteur serie : $0 monitor"
