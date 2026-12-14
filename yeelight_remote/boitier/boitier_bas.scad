@@ -1,4 +1,6 @@
-// Boitier (partie basse) : Arduino Uno + telecommande Yeelight cote a cote.
+// Boitier (partie basse) : Arduino Uno + telecommande Yeelight.
+// Disposition (photo IMG_8202) : telecommande au-dessus de l'Uno, cote
+// connecteur DIGITAL, decalee vers les broches 2-4 ; USB et jack a gauche.
 // Tout est parametrique : ajuste les cotes marquees "A MESURER".
 // Unites : mm. Origine = coin interieur avant gauche du boitier.
 
@@ -30,7 +32,11 @@ jack_w      = 10;
 jack_h      = 12;
 
 /* [Telecommande Yeelight] */
-remote_d    = 56;    // A MESURER : diametre exterieur du boitier rond noir
+remote_d    = 55;    // A MESURER : diametre exterieur du boitier rond noir
+                     // (estime a ~54-56 mm d'apres la photo)
+remote_off_x = 48;   // centre de la telecommande, mesure depuis le bord
+                     // USB/jack de l'Uno (photo : ~48 mm, vers les broches 2-4)
+wire_slot_a = -60;   // angle de la fente a fils (0 = droite, -90 = vers l'Uno)
 remote_clr  = 0.4;   // jeu radial dans le berceau
 cradle_h    = 8;     // hauteur du berceau qui tient la telecommande
 cradle_t    = 2;     // epaisseur de l'anneau du berceau
@@ -46,13 +52,14 @@ lid_hole    = 2.6;
 
 // ---------------------------------------------------------------- calculs
 remote_area = remote_d + 2 * (remote_clr + cradle_t);
-in_l = gap + uno_l + gap + remote_area + gap;            // interieur en x
-in_w = max(uno_w, remote_area) + 2 * gap;                // interieur en y
-
 uno_x = gap;
-uno_y = (in_w - uno_w) / 2;
-remote_cx = gap + uno_l + gap + remote_area / 2;
-remote_cy = in_w / 2;
+uno_y = gap;
+remote_cx = uno_x + remote_off_x;
+remote_cy = uno_y + uno_w + gap + remote_area / 2;
+
+in_l = max(uno_x + uno_l + gap, remote_cx + remote_area / 2 + gap,
+           remote_area + 2 * gap);                       // interieur en x
+in_w = remote_cy + remote_area / 2 + gap;                // interieur en y
 
 pcb_top_z = floor_t + standoff_h + uno_pcb_t;  // dessus du PCB de l'Uno
 
@@ -97,9 +104,10 @@ module remote_cradle() {
             cylinder(d = remote_area, h = floor_t + cradle_h);
             translate([0, 0, floor_t])
                 cylinder(d = remote_d + 2*remote_clr, h = cradle_h + 1);
-            // fente pour faire passer les fils vers l'Uno (cote gauche)
-            translate([-remote_area/2 - 1, -6, floor_t])
-                cube([cradle_t + remote_clr + 2, 12, cradle_h + 1]);
+            // fente pour faire passer les fils vers les broches 2-4 de l'Uno
+            rotate([0, 0, wire_slot_a])
+                translate([remote_area/2 - cradle_t - remote_clr - 1, -6, floor_t])
+                    cube([cradle_t + remote_clr + 2, 12, cradle_h + 1]);
             // trou au fond pour pousser la telecommande et la sortir
             cylinder(d = 15, h = floor_t * 3, center = true);
         }
