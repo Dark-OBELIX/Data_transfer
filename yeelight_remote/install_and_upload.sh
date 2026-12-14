@@ -24,15 +24,18 @@ if ! command -v arduino-cli >/dev/null; then
 fi
 arduino-cli version
 
-echo ">> Installation du coeur arduino:avr"
-if ! getent hosts downloads.arduino.cc >/dev/null; then
-  echo "!! downloads.arduino.cc ne se resout pas (DNS). Le coeur AVR vient de la."
-  echo "   Verifie un eventuel bloqueur DNS (Pi-hole, AdGuard...) ou teste :"
-  echo "   resolvectl query downloads.arduino.cc"
-  exit 1
+if arduino-cli core list 2>/dev/null | grep -q '^arduino:avr '; then
+  echo ">> Coeur arduino:avr deja installe"
+else
+  echo ">> Installation du coeur arduino:avr"
+  if ! getent hosts downloads.arduino.cc >/dev/null; then
+    echo "!! downloads.arduino.cc ne se resout pas (DNS). Le coeur AVR vient de la."
+    echo "   Si Tailscale est actif : sudo tailscale set --accept-dns=false (puis =true apres)"
+    exit 1
+  fi
+  arduino-cli core update-index
+  arduino-cli core install arduino:avr
 fi
-arduino-cli core update-index
-arduino-cli core install arduino:avr
 
 echo ">> Compilation"
 arduino-cli compile --fqbn "$FQBN" "$SKETCH_DIR"
