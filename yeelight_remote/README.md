@@ -12,7 +12,11 @@
 | A       | voie A de l'encodeur                  |
 | B       | voie B de l'encodeur                  |
 | (sans lettre, entre A et B) | **C = commun** (normalement GND) |
-| D, E    | contact du bouton poussoir            |
+| D       | bouton poussoir, côté MCU (≈2,4 V au repos, pull-up) → **Arduino D4** |
+| E       | bouton poussoir, côté GND (même potentiel que C) |
+
+> Confirmé par un ancien projet (boîtier Somfy/ESP32) : un relais branché entre
+> D et E faisait bien on/off sur la lightbar (impulsion de 200 ms).
 
 ### À vérifier au multimètre (piles en place, pointe noire sur BAT-)
 
