@@ -1,5 +1,5 @@
 // Commits GitHub des x derniers jours, en grille de contributions.
-const REPO = "Dark-OBELIX/Data_transfer", AUTHOR = "Dark-OBELIX", MAIN = "main", MAX_BRANCHES = 20;
+const USER = "Dark-OBELIX", MAX_REPOS = 20, MAX_BRANCHES = 20, MAX_REQUESTS = 50, LATER = "later";   // tous les dépôts publics, toutes les branches
 const SMALL_DAYS = 90, PERIODS = [180, 365];   // jours : petit format, puis les 2 vues du bouton
 const LANG = "fr-FR";
 
@@ -43,11 +43,11 @@ const total = (ctx, days) => { let n = 0; for (let i = 0; i < days; i++) n += on
 const known = ctx => !!ctx.state.perDay;
 const say = (ctx, days) => (known(ctx) ? count(total(ctx, days), "commit") : "Lecture…");
 
-// Une colonne par semaine, du lundi au dimanche ; 4 teintes, par quarts du jour le plus actif
+// Une colonne par semaine, du lundi au dimanche ; 4 teintes, par quartiles des jours actifs
 const grid = (ctx, days, width, height) => {
   const end = today(ctx), first = end - days + 1, lead = (partsOf(first).weekday + 6) % 7;
-  const values = Array.from({ length: days }, (_, i) => on(ctx, first + i)), max = Math.max(1, ...values);
-  const shade = v => (v ? [0.35, 0.55, 0.78, 1][Math.ceil(v / max * 4) - 1] : 0);
+  const values = Array.from({ length: days }, (_, i) => on(ctx, first + i)), active = values.filter(Boolean).sort((a, b) => a - b), cuts = [0.25, 0.5, 0.75].map(q => active[Math.floor(active.length * q)]);
+  const shade = v => (v ? [0.35, 0.55, 0.78, 1][cuts.filter(c => v > c).length] : 0);
   const tail = (7 - (lead + days) % 7) % 7;
   return Dots({ data: [...Array(lead).fill(null), ...values.map(shade), ...Array(tail).fill(null)], rows: 7, gap: 0.22, shape: "rounded", color: GREEN, today: lead + days - 1,
     width, height, frameAlign: "leading", accentable: true, label: say(ctx, days) + " en " + days + " jours" });
@@ -65,16 +65,26 @@ const months = (ctx, height) => {
     Chart({ type: "bar", data, color: GREEN, yAxis: false, barWidth: 0.6, barRadius: 4, height, maxWidth: "infinity" }));
 };
 
-const when = (ctx, ms) => {
-  const n = today(ctx) - dayOf(ms, ctx.timeZone), hour = formatOf(LANG, { timeZone: ctx.timeZone, hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
-  return (n === 0 ? "Aujourd’hui" : n === 1 ? "Hier" : sayDay(dayOf(ms, ctx.timeZone), LANG)) + ", " + hour;
+const empty = ctx => VStack({ spacing: 8, ...FULL }, Icon("calendar", { font: 28, style: "duotone", color: GREEN }), second(known(ctx) ? "Aucun commit" : "Lecture des commits"));
+const head = (title, trailing = 0) => Header({ height: 32, padding: { trailing } }, t(title, 17, "semibold", { maxWidth: "infinity", frameAlign: "leading", minScale: 0.8 }));
+// Titre long : coupé après un mot, le reste est sur GitHub
+const short = title => (title.length <= 96 ? title : title.slice(0, 96).replace(/\s+\S*$/, "") + " (suite)");
+const github = "https://github.com/" + USER + "/";
+
+// Commits de la période par dépôt : la somme est le grand nombre du haut
+const repoList = (ctx, height, days) => {
+  const end = today(ctx), items = (ctx.state.repos ?? []).map(([name, perDay]) => [name, Object.entries(perDay).reduce((n, [d, v]) => n + (+d > end - days && +d <= end ? v : 0), 0)]).filter(r => r[1]).sort((a, b) => b[1] - a[1]);
+  if (!items.length) return empty(ctx);
+  const all = items.length <= 6;   // jusqu'à 6 dépôts : tous visibles, sans pages
+  return List({ id: "repos", spacing: 0 }, all ? null : head("Par dépôt"), items.map(([name, n]) => Link(github + name,
+    HStack({ spacing: 8, height: Math.floor(all ? height / 6 : (height - 32) / 5), maxWidth: "infinity" }, t(name, 13, "semibold", { maxWidth: "infinity", frameAlign: "leading" }), second(count(n, "commit"), 13, { fixedSize: true })))));
 };
-const list = (ctx, height, rows, lines = 2, trailing = 0) => {
-  if (!ctx.state.latest?.length) return VStack({ spacing: 8, ...FULL }, Icon("calendar", { font: 28, style: "duotone", color: GREEN }), second(known(ctx) ? "Aucun commit cette année" : "Lecture des commits"));
-  return List({ id: "commits", spacing: 0 },
-    Header({ height: 32, padding: { trailing } }, t("Derniers commits", 17, "semibold", { maxWidth: "infinity", frameAlign: "leading", minScale: 0.8 })),
-    ctx.state.latest.map(([sha, ms, title]) => Link("https://github.com/" + REPO + "/commit/" + sha,
-      HStack({ spacing: 8, height: Math.floor((height - 32) / rows), maxWidth: "infinity" }, lines === 2 ? pair(title, when(ctx, ms), 13) : [t(title, 13, "semibold", { maxWidth: "infinity", frameAlign: "leading" }), second(sayDay(dayOf(ms, ctx.timeZone), LANG, { day: "numeric", month: "short" }), 13, { fixedSize: true })]))));
+const list = (ctx, height, rows, trailing = 0) => {
+  if (!ctx.state.latest?.length) return empty(ctx);
+  return List({ id: "commits", spacing: 0 }, head("Derniers commits", trailing),
+    ctx.state.latest.map(([sha, ms, title, repo = "Data_transfer"]) => Link(github + repo + "/commit/" + sha,
+      HStack({ height: Math.floor((height - 32) / rows), maxWidth: "infinity" }, VStack({ align: "leading", spacing: 6, maxWidth: "infinity", frameAlign: "leading" },
+        t(short(title), 13, "semibold", { lineLimit: 3, lineGap: 0 }), second(repo + ", " + sayDay(dayOf(ms, ctx.timeZone), LANG, { day: "numeric", month: "short" }), 13, { minScale: 0.8 }))))));
 };
 
 const refresh = () => round("arrow-clockwise", "Actualiser", "refresh", {}, { frameAlign: "trailing" });
@@ -83,32 +93,51 @@ const buttons = (ctx, both = true) => HStack({ spacing: 8 },
 
 widget = {
   layout: 2,
-  initialState: { view: 0, perDay: null, latest: null },
+  initialState: { view: 0, perDay: null, latest: null, repos: null },
   refreshMinutes: 60,
   leftOut: { small: ["period", "refresh"] },
   async load(ctx) {
-    const since = new Date((today(ctx) - 366) * DAY).toISOString().slice(0, 10), found = new Map();
+    const since = new Date((today(ctx) - 366) * DAY).toISOString().slice(0, 10);
+    let asked = 0;
     const get = async path => {
-      const r = await fetch(`https://api.github.com/repos/${REPO}/${path}`);
+      if (++asked > MAX_REQUESTS) throw new Error(LATER);
+      const r = await fetch("https://api.github.com/" + path);
       if (!r.ok) throw new Error("HTTP " + r.status + " for " + path.split("?")[0] + ": " + (await r.text()).slice(0, 200));
       const part = await r.json();
       if (!Array.isArray(part)) throw new Error(path.split("?")[0] + ": not a list");
       return part;
     };
-    // main d'abord, puis les autres branches ; un commit présent sur plusieurs branches compte 1 fois
-    const branches = (await get("branches?per_page=100")).sort((a, b) => (b.name === MAIN) - (a.name === MAIN)).slice(0, MAX_BRANCHES);
-    for (const b of branches) {
-      if (found.has(b.commit?.sha)) continue;   // déjà fusionnée : tout son historique est connu
-      for (let page = 1; page <= 10; page++) {
-        const part = await get(`commits?sha=${encodeURIComponent(b.name)}&author=${AUTHOR}&per_page=100&page=${page}&since=${since}T00:00:00Z`);
-        for (const c of part) found.set(c.sha, c);
-        if (part.length < 100) break;
+    // Sans jeton, cette adresse ne liste que les dépôts publics
+    const repos = (await get(`users/${USER}/repos?type=owner&sort=pushed&per_page=100`)).filter(r => r.pushed_at >= since).slice(0, MAX_REPOS);
+    // Cache par dépôt : relu seulement après un push (GitHub : 60 requêtes par heure)
+    const key = "repos-" + ctx.timeZone, old = storage.get(key, {}), cache = {};
+    for (const r of repos) if (old[r.name]?.pushed === r.pushed_at) cache[r.name] = old[r.name];
+    const readRepo = async r => {
+      if (cache[r.name]) return;
+      const found = new Map(), at = `repos/${USER}/${r.name}/`;
+      // Branche principale d'abord ; un commit présent sur plusieurs branches compte 1 fois
+      const branches = (await get(at + "branches?per_page=100")).sort((a, b) => (b.name === r.default_branch) - (a.name === r.default_branch)).slice(0, MAX_BRANCHES);
+      for (const b of branches) {
+        if (found.has(b.commit?.sha)) continue;   // déjà fusionnée
+        for (let page = 1; page <= 10; page++) {
+          const part = await get(`${at}commits?sha=${encodeURIComponent(b.name)}&author=${USER}&per_page=100&page=${page}&since=${since}T00:00:00Z`);
+          for (const c of part) found.set(c.sha, [c.sha.slice(0, 10), Date.parse(c.commit?.author?.date), String(c.commit?.message ?? "").split("\n")[0].slice(0, 200)]);
+          if (part.length < 100) break;
+        }
       }
-    }
-    const perDay = {}, rows = [...found.values()].map(c => [c.sha, Date.parse(c.commit?.author?.date), String(c.commit?.message ?? "").split("\n")[0].slice(0, 120)]).filter(c => c[1]);
-    for (const [, ms] of rows) { const d = dayOf(ms, ctx.timeZone); perDay[d] = (perDay[d] ?? 0) + 1; }
+      const rows = [...found.values()].filter(c => c[1]).sort((a, b) => b[1] - a[1]), perDay = {};
+      for (const [, ms] of rows) { const d = dayOf(ms, ctx.timeZone); perDay[d] = (perDay[d] ?? 0) + 1; }
+      cache[r.name] = { pushed: r.pushed_at, perDay, latest: rows.slice(0, 20) };
+      try { storage.set(key, cache); } catch { }   // une lecture coupée reprend ici
+    };
+    const results = await Promise.allSettled(repos.map(readRepo)), failed = results.find(r => r.status === "rejected" && r.reason?.message !== LATER);
+    if (failed) throw failed.reason;
+    for (const r of repos) if (!cache[r.name] && old[r.name]) cache[r.name] = old[r.name];   // limite atteinte : l'ancien compte, relu à la prochaine heure
+    const perDay = {};
+    for (const c of Object.values(cache)) for (const [d, n] of Object.entries(c.perDay)) perDay[d] = (perDay[d] ?? 0) + n;
     ctx.state.perDay = perDay;
-    ctx.state.latest = rows.sort((a, b) => b[1] - a[1]).slice(0, 30);
+    ctx.state.repos = Object.entries(cache).map(([name, c]) => [name, c.perDay]);
+    ctx.state.latest = Object.entries(cache).flatMap(([name, c]) => c.latest.map(row => [...row, name])).sort((a, b) => b[1] - a[1]).slice(0, 20);
   },
   timeline(ctx) { return midnights(ctx.now); },   // la grille avance d'un jour à minuit
   actions: {
@@ -120,15 +149,14 @@ widget = {
     const card = { ...root, spacing: 0, align: "leading" }, gap = Spacer({ minLength: 0 });
     if (f === "small") return VStack(card, hero("Commits, " + SMALL_DAYS + " j", known(ctx) ? total(ctx, SMALL_DAYS) : "…", 28), gap, grid(ctx, SMALL_DAYS, W, 62));
     const period = days + " derniers jours";
-    if (f === "medium") return VStack(card,
-      HStack({ align: "top", spacing: 8, height: 48, maxWidth: "infinity" }, VStack({ align: "leading", spacing: 6, maxWidth: "infinity", frameAlign: "leading" }, t(say(ctx, days), 20, "bold", { contentTransition: "numericText", accentable: true }), second(period, 15)), buttons(ctx)),
-      gap, grid(ctx, days, W, 70));
+    const line = HStack({ align: "top", spacing: 8, height: 48, maxWidth: "infinity" }, VStack({ align: "leading", spacing: 6, maxWidth: "infinity", frameAlign: "leading" }, t(say(ctx, days), 20, "bold", { contentTransition: "numericText", accentable: true }), second(period, 15)), buttons(ctx));
+    if (f === "medium") return VStack(card, line, gap, grid(ctx, days, W, 70));
+    if (f === "large") return VStack({ ...card, spacing: 6 }, line, grid(ctx, days, W, 66), repoList(ctx, H - 126, days));
     const top = HStack({ align: "top", spacing: 8, height: 60, maxWidth: "infinity" }, hero(period, say(ctx, days), 34, { minScale: 0.7 }), Spacer({ minLength: 0 }), buttons(ctx, f !== "extraWide"));
     if (f === "extraWide") { const col = (W - 32) / 2; return HStack({ ...card, spacing: 32, align: "top" },
       VStack({ align: "leading", spacing: 0, width: col, height: H }, top, gap, grid(ctx, days, col, 88), gap, months(ctx, 100)),
-      ZStack({ align: "topTrailing", width: col, height: H }, list(ctx, H, 5, 2, 32), refresh())); }
-    const big = f === "extraLarge", used = 60 + 8 + 78 + 8 + (big ? 96 + 8 : 0);
-    return VStack({ ...card, spacing: 8 }, top, grid(ctx, days, W, 78), big ? VStack({ height: 96, maxWidth: "infinity" }, months(ctx, 66)) : null, list(ctx, H - used, big ? 7 : 4, 1));
+      ZStack({ align: "topTrailing", width: col, height: H }, list(ctx, H, 3, 32), refresh())); }
+    return VStack({ ...card, spacing: 8 }, top, grid(ctx, days, W, 78), list(ctx, H - 154, 4));
   },
   extraWide: ctx => widget.render(ctx),
   lockScreen: {
