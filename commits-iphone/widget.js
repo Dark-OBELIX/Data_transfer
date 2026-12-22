@@ -1,5 +1,5 @@
 // Commits GitHub des x derniers jours, en grille de contributions.
-const USER = "Dark-OBELIX", MAX_REPOS = 20, MAX_BRANCHES = 20, MAX_REQUESTS = 50, LATER = "later";   // tous les dépôts publics, toutes les branches
+const USER = "Dark-OBELIX", MAX_REPOS = 20, MAX_BRANCHES = 20, MAX_REQUESTS = 50;   // tous les dépôts publics, toutes les branches
 const SMALL_DAYS = 90, PERIODS = [180, 365];   // jours : petit format, puis les 2 vues du bouton
 const LANG = "fr-FR";
 
@@ -97,47 +97,73 @@ widget = {
   refreshMinutes: 60,
   leftOut: { small: ["period", "refresh"] },
   async load(ctx) {
-    const since = new Date((today(ctx) - 366) * DAY).toISOString().slice(0, 10);
-    let asked = 0;
+    const zone = ctx.timeZone, end = today(ctx), first = end - 366, iso = day => new Date(day * DAY).toISOString().slice(0, 10);
     const get = async path => {
-      if (++asked > MAX_REQUESTS) throw new Error(LATER);
       const r = await fetch("https://api.github.com/" + path);
       if (!r.ok) throw new Error("HTTP " + r.status + " for " + path.split("?")[0] + ": " + (await r.text()).slice(0, 200));
-      const part = await r.json();
-      if (!Array.isArray(part)) throw new Error(path.split("?")[0] + ": not a list");
-      return part;
+      return r.json();
     };
-    // Sans jeton, cette adresse ne liste que les dépôts publics
-    const repos = (await get(`users/${USER}/repos?type=owner&sort=pushed&per_page=100`)).filter(r => r.pushed_at >= since).slice(0, MAX_REPOS);
-    // Cache par dépôt : relu seulement après un push (GitHub : 60 requêtes par heure)
-    const key = "repos-" + ctx.timeZone, old = storage.get(key, {}), cache = {};
-    for (const r of repos) if (old[r.name]?.pushed === r.pushed_at) cache[r.name] = old[r.name];
-    const readRepo = async r => {
-      if (cache[r.name]) return;
-      const found = new Map(), at = `repos/${USER}/${r.name}/`;
-      // Branche principale d'abord ; un commit présent sur plusieurs branches compte 1 fois
-      const branches = (await get(at + "branches?per_page=100")).sort((a, b) => (b.name === r.default_branch) - (a.name === r.default_branch)).slice(0, MAX_BRANCHES);
-      for (const b of branches) {
-        if (found.has(b.commit?.sha)) continue;   // déjà fusionnée
-        for (let page = 1; page <= 10; page++) {
-          const part = await get(`${at}commits?sha=${encodeURIComponent(b.name)}&author=${USER}&per_page=100&page=${page}&since=${since}T00:00:00Z`);
-          for (const c of part) found.set(c.sha, [c.sha.slice(0, 10), Date.parse(c.commit?.author?.date), String(c.commit?.message ?? "").split("\n")[0].slice(0, 200)]);
-          if (part.length < 100) break;
-        }
+    const save = (key, value) => { try { storage.set(key, value); } catch { } };
+    const row = c => [c.sha.slice(0, 10), Date.parse(c.commit?.author?.date), String(c.commit?.message ?? "").split("\n")[0].slice(0, 200)];
+    const add = (repo, rows) => {
+      for (const [, ms] of rows) { const d = dayOf(ms, zone); repo.perDay[d] = (repo.perDay[d] ?? 0) + 1; }
+      repo.latest = [...rows, ...repo.latest].sort((a, b) => b[1] - a[1]).slice(0, 20);
+      return repo;
+    };
+
+    // 1. Recherche GitHub : les branches principales de tous les dépôts, en 1 à 5 requêtes, sur un quota à part.
+    // Tout l'an une fois par semaine, sinon seulement les 5 derniers jours.
+    const search = async () => {
+      const key = "search-" + zone, old = storage.get(key, null), full = !old || ctx.now - old.full > 7 * DAY, from = full ? first : end - 5, repos = {};
+      if (!full) for (const [name, r] of Object.entries(old.repos)) repos[name] = { perDay: Object.fromEntries(Object.entries(r.perDay).filter(([d]) => +d < from && +d >= first)), latest: r.latest.filter(c => dayOf(c[1], zone) < from) };
+      const hits = new Map();
+      for (let page = 1; page <= 5; page++) {
+        const part = await get(`search/commits?q=author:${USER}+user:${USER}+author-date:%3E=${iso(from - 1)}&sort=author-date&order=desc&per_page=100&page=${page}`);
+        if (!Array.isArray(part?.items)) throw new Error("search/commits: not a list");
+        for (const c of part.items) hits.set(c.sha, c);
+        if (part.items.length < 100) break;
       }
-      const rows = [...found.values()].filter(c => c[1]).sort((a, b) => b[1] - a[1]), perDay = {};
-      for (const [, ms] of rows) { const d = dayOf(ms, ctx.timeZone); perDay[d] = (perDay[d] ?? 0) + 1; }
-      cache[r.name] = { pushed: r.pushed_at, perDay, latest: rows.slice(0, 20) };
-      try { storage.set(key, cache); } catch { }   // une lecture coupée reprend ici
+      for (const c of hits.values()) {
+        const r = row(c), name = c.repository?.name;
+        if (name && r[1] && dayOf(r[1], zone) >= from) add(repos[name] ??= { perDay: {}, latest: [] }, [r]);
+      }
+      save(key, { full: full ? ctx.now : old.full, repos });
+      return repos;
     };
-    const results = await Promise.allSettled(repos.map(readRepo)), failed = results.find(r => r.status === "rejected" && r.reason?.message !== LATER);
-    if (failed) throw failed.reason;
-    for (const r of repos) if (!cache[r.name] && old[r.name]) cache[r.name] = old[r.name];   // limite atteinte : l'ancien compte, relu à la prochaine heure
-    const perDay = {};
-    for (const c of Object.values(cache)) for (const [d, n] of Object.entries(c.perDay)) perDay[d] = (perDay[d] ?? 0) + n;
+
+    // 2. Les autres branches, dépôt par dépôt, si le quota de cette connexion le permet (60 requêtes par heure).
+    // Un dépôt n'est relu qu'après un push ; une lecture coupée reprend à la prochaine heure.
+    const complete = {};
+    const allBranches = async () => {
+      const key = "repos-" + zone, old = storage.get(key, {});
+      let left = Math.min(MAX_REQUESTS, ((await get("rate_limit"))?.resources?.core?.remaining ?? 0) - 5);
+      const ask = path => { if (--left < 0) throw new Error("quota"); return get(path); };
+      const repos = (await ask(`users/${USER}/repos?type=owner&sort=pushed&per_page=100`)).filter(r => r.pushed_at >= iso(first)).slice(0, MAX_REPOS);
+      for (const r of repos) if (old[r.name]?.pushed === r.pushed_at) complete[r.name] = old[r.name];
+      for (const r of repos.filter(r => !complete[r.name])) {   // un par un : même un petit quota fait avancer
+        const found = new Map(), at = `repos/${USER}/${r.name}/`;
+        // Branche principale d'abord ; un commit présent sur plusieurs branches compte 1 fois
+        const branches = (await ask(at + "branches?per_page=100")).sort((a, b) => (b.name === r.default_branch) - (a.name === r.default_branch)).slice(0, MAX_BRANCHES);
+        for (const b of branches) {
+          if (found.has(b.commit?.sha)) continue;   // déjà fusionnée
+          for (let page = 1; page <= 10; page++) {
+            const part = await ask(`${at}commits?sha=${encodeURIComponent(b.name)}&author=${USER}&per_page=100&page=${page}&since=${iso(first)}T00:00:00Z`);
+            for (const c of part) found.set(c.sha, row(c));
+            if (part.length < 100) break;
+          }
+        }
+        complete[r.name] = { pushed: r.pushed_at, ...add({ perDay: {}, latest: [] }, [...found.values()].filter(c => c[1])) };
+        save(key, complete);
+      }
+    };
+
+    const [base] = await Promise.allSettled([search(), Promise.race([allBranches(), sleep(12000)])]);
+    if (base.status === "rejected") throw base.reason;
+    const all = Object.entries({ ...base.value, ...complete }), perDay = {};
+    for (const [, r] of all) for (const [d, n] of Object.entries(r.perDay)) perDay[d] = (perDay[d] ?? 0) + n;
     ctx.state.perDay = perDay;
-    ctx.state.repos = Object.entries(cache).map(([name, c]) => [name, c.perDay]);
-    ctx.state.latest = Object.entries(cache).flatMap(([name, c]) => c.latest.map(row => [...row, name])).sort((a, b) => b[1] - a[1]).slice(0, 20);
+    ctx.state.repos = all.map(([name, r]) => [name, r.perDay]);
+    ctx.state.latest = all.flatMap(([name, r]) => r.latest.map(c => [...c, name])).sort((a, b) => b[1] - a[1]).slice(0, 20);
   },
   timeline(ctx) { return midnights(ctx.now); },   // la grille avance d'un jour à minuit
   actions: {
