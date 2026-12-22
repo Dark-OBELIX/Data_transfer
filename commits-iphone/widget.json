@@ -1,0 +1,33 @@
+{
+ "skill": "0c962cd2.5342e707",
+ "harness": "1.1",
+ "name": "Commits GitHub",
+ "prompt": "Un widget iPhone avec l'historique de mes commits sur les x derniers jours, avec la visualisation du profil GitHub : la grille et les carrés verts qui changent de teinte en fonction du nombre de commits",
+ "look": {
+  "level": 2,
+  "style": "Green year grid",
+  "idea": "How many commits lately, and on which days",
+  "hero": "count over a grid of green day squares",
+  "archetype": "tiles",
+  "palette": "white, ink, contribution greens",
+  "type": "default, count 34 bold, 28 in small, 20 in medium"
+ },
+ "hosts": [
+  "api.github.com"
+ ],
+ "location": false,
+ "settings": [],
+ "connector": null,
+ "updates": [
+  {
+   "kind": "poll",
+   "origin": "inferred",
+   "minutes": 60
+  },
+  {
+   "kind": "clock",
+   "origin": "inferred",
+   "every": 1440
+  }
+ ]
+}
