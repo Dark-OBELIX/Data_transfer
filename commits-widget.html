@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Historique de commits</title>
+<meta name="claude:search" content="Widget d'historique des commits GitHub d'un dépôt sur les x derniers jours. On choisit la période, on survole ou on clique une barre pour voir les commits d'un jour. Grande règle graduée noire et orange sur fond aluminium, liste des commits dessous. Proche d'un graphe d'activité GitHub ou d'un git log visuel.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#0b0b0c,#f1f2f3);--soft:light-dark(#53565c,#a3a7ae);--line:light-dark(#c3c6cb,#34373c);--hot:#ff4f00}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:clamp(20px,4vw,48px) max(16px,4vw)}
+h1{font-size:clamp(32px,6vw,52px);line-height:1.05;font-weight:500;margin:0;letter-spacing:-.02em}
+p{margin:0}a{color:inherit}
+.soft{color:var(--soft);font-size:14px}
+.facts{display:flex;flex-wrap:wrap;gap:4px 28px;margin-top:12px}
+#read{margin-top:24px;min-height:24px;font-weight:500}
+#plot{display:flex;align-items:flex-end;height:clamp(150px,30vh,260px);margin-top:8px;border-bottom:2px solid var(--ink);cursor:pointer;touch-action:pan-y}
+#plot i{flex:1;height:100%;display:flex;align-items:flex-end;justify-content:center;padding:0 1px}
+#plot b{width:100%;max-width:24px;background:var(--ink);border-radius:4px 4px 0 0}
+#plot .z b{width:1px;background:var(--soft)}
+#plot .on b{background:var(--hot)}
+.axis{display:flex;justify-content:space-between;margin-top:6px}
+form{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:24px 0 32px}
+button,input{font:inherit;color:inherit;height:44px;border:1px solid var(--ink);background:none;border-radius:6px;padding:0 14px}
+button{cursor:pointer}button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+input{width:84px}label{display:flex;align-items:center;gap:8px;margin-right:8px}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+h2{font-size:16px;font-weight:500;margin:0;padding:14px 0 6px;border-top:1px solid var(--line)}
+ul{list-style:none;margin:0;padding:0 0 12px}
+li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;padding:4px 0}
+li span{overflow-wrap:anywhere}time,li a{font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+</style></head><body><main>
+<h1 id="title" aria-live="polite"></h1>
+<div class="facts soft" id="facts"></div>
+<p id="read"></p>
+<div id="plot" tabindex="0" role="group" aria-label="Commits par jour. Flèches pour parcourir, Échap pour tout afficher."></div>
+<div class="axis soft"><span id="from"></span><span id="unit"></span><span>aujourd’hui</span></div>
+<form id="form"><label>Derniers jours <input id="days" type="number" min="1" max="365" inputmode="numeric"></label>
+<button type="button" data-d="7">7</button><button type="button" data-d="30">30</button><button type="button" data-d="90">90</button><button type="button" data-d="365">365</button>
+<button type="button" id="all" hidden>Tout afficher</button></form>
+<div id="list"></div>
+<p class="soft"><a id="repo"></a> · <span id="state"></span></p>
+</main>
+<script>{
+// --- Configuration : dépôt public, auteur, période par défaut ---
+const REPO='Dark-OBELIX/Data_transfer', AUTHOR='Dark-OBELIX', DEFAULT_DAYS=30;
+// Copie de secours : [sha, date en secondes Unix, message]
+const SNAP_AT=1797905862, SNAP=[["95d9a116bf9b0c8ca0147593410effe90d83d0e8",1797847112,"Delete catch-all-ribbed.stl"],
+["489862629e6ca72ad8a34ceba03ab1c1a43d43bf",1796808085,"Delete Couvercle_Boitier.stl"],
+["9ff7086475e4463c145ba6503addab17e36af399",1796808076,"Delete ShellBowl8_stls.zip"],
+["6e324279d51a51c1b919c9650153da17de1e57af",1796808046,"Delete Photo estelle.stl"],
+["a5c8867612195f00de96b8fbd722e7f1081ec115",1796808035,"Delete BOX_SDB.stl"],
+["3db174a035bf3ff64fa41b18c6ff3703236a8fb6",1796807810,"Add files via upload"],
+["8cca979c35e5c2c17ca4cbe9ceed76b5aacaf56e",1796304187,"Add files via upload"],
+["1ede87489627cd36eaa4bfd2eebe6837cf7f7054",1796291917,"Add files via upload"],
+["95e7fb9724d688d661e000a1e07a8fe9e180dbb1",1796285946,"Add files via upload"],
+["5982e195854416475b48e70994c48159c493ce03",1796285926,"Delete Couvercle_Boitier.stl"],
+["4587c2da7974cca9df3de7dcdd36d008c8f7122f",1796206325,"Add files via upload"],
+["2ad566c625c635132e33f7e880be3eeaf189e2ce",1796206309,"Delete OneDrive_1_01-12-2026.zip"],
+["0256500aeff9999c79b6ee162a95e87706acd316",1796206297,"Delete GSR_nappe.step"],
+["08212107ab864d2eaefb0ecf1b74fec1e773e7b3",1796206287,"Delete Couvercle_Boitier.stl"],
+["db210456d54f6a95cf25c57cce303199e00a3b0d",1796113406,"Add files via upload"],
+["6bf3780fb3bb465ae95eb6b4e606f7a9b4c9fa38",1796113202,"Delete obj_1_Paint Holder.stl"],
+["84499cc378a59ecc0e16a472e44aa8db80192566",1796113190,"Delete obd_csv.py"],
+["bc6f39c0eeb74960c58bbdd177645571277f0c19",1796113178,"Delete BOX_SDB.stl"],
+["c2d4d32f722b881484dc2d9cfc34905e70995664",1796112040,"Add files via upload"],
+["585bd99760f6b08a1dd0aeed1f62a3650887d71d",1796111256,"Add files via upload"],
+["08ae0fbbb00625f8fafd67f6bb73acf5e336dc89",1795792471,"Update README.md"],
+["c300e3232b3712fcda7511d384828dae1bd5bbaf",1795792345,"Add files via upload"],
+["32252b766588c30b5f3d3df062305de934de4556",1795792332,"Delete obd_csv.py"],
+["2dd4c70e78cd8ae7aac4085f02405ece4f25e72c",1795791839,"Add files via upload"],
+["4bc55ee9f93015ed554ac79d82d9d8234c5da218",1795687300,"Add files via upload"],
+["58034c6cab43a246a48a433c4486b96bfa123d0d",1795687151,"Delete Couvercle_Boitier.stl"],
+["9184f7909d2ae1174c52089d0e5c1c757671a905",1795687039,"Add files via upload"],
+["2db5d93799a8af1bae8cbbb4f86f0254d89698b0",1795686998,"Delete Creatine+SCOOP.stl"],
+["f364e341fda13056b7e1bd6b11a442697919dc64",1795686981,"Delete Cover.stl"],
+["d7fba6e0aae6b92ae38b37b77ae3469a458c0f30",1795686964,"Delete Boitier.stl"],
+["f38d72382ba31513f268388fd3ff3e5707886c07",1793863044,"Add files via upload"],
+["d2b338c527b35098c27166c3118f130b625c507f",1793806946,"Add files via upload"],
+["16d557a5fce7fe5263f67c8cd58dc572d061d228",1793801091,"Add files via upload"],
+["7994eb4c86a6e082280bc6ca4be2b1930983457a",1793798262,"Delete Antenne_4G.stl"],
+["5658054fd77e40a7f88a0e5afe254a0ed729eab4",1793784338,"Delete Boitier peace OP.stl"],
+["260b67b15a71ebf009be828cccab1ccfff200e04",1793784090,"Add files via upload"],
+["387f1a43caf0a9356186561b4c814ef5f31c71eb",1793782125,"Add files via upload"],
+["1221164af9d8997e58808250054dc001d29af5c1",1793782111,"Delete Antenne.stl"],
+["4657f74d95393561438f8917cea12cabd17ecb23",1793639043,"Add files via upload"],
+["5607a7f6c0edd5369e049eac53e77bfee5dbf855",1793639032,"Delete Antenne_4G.f3d"],
+["9e5680d868ee31981a6ddea39b924bdb57b30529",1793611361,"Add files via upload"],
+["9c1cbe565ca2db5983d5d45c7e9e872e44a7696f",1793611235,"Delete RASOIR2.stl"],
+["777030a73dcfe1aad2b8709cf629de147805b2f0",1793285215,"Delete Antenne_4G.stl"],
+["05dbed597f7381c7cd5bd26db019074317d9c0df",1793269835,"Add files via upload"],
+["6922eec1b89b1579d57bef6a908356ef28262778",1793198962,"Delete Separateur planche mur.stl"],
+["10366f8504400e3cf46aad8d3ef66411f54a136f",1793198952,"Delete Separateur planche mur cable.stl"],
+["58ffb22b7981bf2d37c41cd457b8f73c994834ff",1793198942,"Delete RASOIR1.stl"],
+["8039ecb33148b5acab0ccc43e1ff83e3f9e168c9",1793198933,"Delete BOX_12.stl"],
+["82eceba339ca230e97898383504260cffd1abd9d",1793198923,"Delete Pot à eau V2.stl"],
+["2bd3f20fbd7caf647378b04af44acbbfcbf2eb26",1793008865,"Add files via upload"],
+["aea4229cf7af04c1e143003ff47dd6a0432f0fe9",1793007143,"Add files via upload"],
+["e2c0afc5e7803d5fcd610979a72e4aa89a157399",1793007117,"Delete Couteau.stl"],
+["80656137753f3a2bf3d068a35e31aa73a62e91b6",1793007108,"Delete obj_3_Haken Rund 40mm.stl"],
+["36fd76443e0e5da342e03248f3800fe2c0ad0b7b",1793007088,"Delete BOX_24.stl"],
+["6e0cceacd10d33d00ef4146e552ef59c950109e7",1793007075,"Delete BOX_15.stl"],
+["3eb10b354a3a01b8a087673aeee60dfd72f028f0",1792741198,"Add files via upload"],
+["5b0c07dc1d9af47b8014a02cbce38c66f160c5bd",1792740864,"Delete BOX_22.stl"],
+["1d3fdf8e435116a22c316970d079544b3dd38179",1792657250,"Add files via upload"],
+["5f1978f9c1c06498effcb2564c263038fbf4f924",1792657229,"Add README.md file"],
+["46077389a0d7463412699212b253105132e14069",1792657213,"Delete gridfinity_param_box.stl"],
+["91a46807d13f8ac4532a7ab19a0d2a0b61ec5903",1792657204,"Delete Gridfinity 3x3.stl"],
+["350fdb8c688775c2ad0ba00540ee318bfc78c8eb",1792657194,"Delete COVER.stl"],
+["86b45b97e0ec3a0b0b9cf0d4b319882769b52919",1792657182,"Delete 4x4plate.3mf"],
+["1d9173ad1572c2cf971b7c5b05c89942ce65cee6",1792656809,"Add files via upload"],
+["fec4f0f3debc00526baba710b024949668c1b894",1792656789,"Delete gridfinity_param_box.stl"],
+["5189dc751c13266e090436d324996bd18a16856a",1792656396,"Add files via upload"],
+["fcad69d0f70febe382254d888dbb0e5e7296fcbe",1792656375,"Delete gridfinity_param_box.stl"],
+["a9bfab46c75adc4331b881fb3d06cd1bf429207a",1792653122,"Add files via upload"],
+["f98345c901e8936198d0b95f2bc98fb6cd0679d3",1792652475,"Add files via upload"],
+["11d81b0cdcb86905ef65b7771763de0a18f616f9",1792500235,"Add files via upload"],
+["8f39d3aa56d0ada29b798c5f932c06aa0937ed6b",1792500215,"Delete Boitier peace OP.stl"],
+["9a17c95ded884aef036ad3404dacc38b130d3aa5",1792500204,"Delete COVER.stl"],
+["28d3067d716aab472113d31fd17a6216dd88696d",1792163397,"Add files via upload"],
+["12ea30f3d9d8dbd4ef2c82ac831ca56ed9aa416a",1792163274,"Delete test_ffmpeg_linux.py"],
+["cd65916864ccf4b0910acfaf3152222cc1f1e39d",1792163247,"Delete test_ffmpeg.py"],
+["cb364711c350e46e0352b7025979672fc8aec04f",1792156353,"Delete vador.stl"],
+["f9b2b2819a188ab277dd23963ac53dc8f2185f5e",1792156335,"Delete stormtrooper.stl"],
+["aef92550f37d633171c372695198f42ff766a787",1792155568,"Add files via upload"],
+["8b73cfe903bb0a1ff36cb14a912660a1faa15c44",1792155558,"Delete Boitier peace OP.stl"],
+["54fd83443b57007ea3e515523b77e1a4d8f10222",1792155093,"Add files via upload"],
+["1d6e4322689f26274052ea0a3bd62b9f7461dcaa",1792071592,"Delete Range_drapeau.stl"],
+["57e6dbb246174820bb3deb52ba007a27e3683d42",1792071581,"Delete hook.stl"],
+["c991147d0ab955af6a6ea386e87ad8a24e8c5aac",1792071567,"Delete skadis+dymo+letratag.stl"],
+["6928ae5db315af45b64202363e96586a5f372bcb",1792068579,"Add files via upload"],
+["e0311c8d03c64396fe2c5001559919f50d9f79bd",1792067363,"Add files via upload"],
+["751ddfaae26ab54139c9b42aca4d2950e5d14c1d",1792050872,"Add files via upload"],
+["c76f3a06cedb16b4f4f9c7b9c703634bd600946d",1792049322,"Add files via upload"],
+["1942f1eb809f870c1d14590971de33ddb8a9a589",1792049309,"Delete Boitier_capteur_env.stl"],
+["5bf4403991d7ec442d3398e53f01a19f5f5d646c",1791980754,"Add files via upload"],
+["f6826445ace216926cd0ef44bca870497c8fdc5f",1791980742,"Delete TOP.stl"],
+["98293eb27e666d6d9c629601b41808882382f97b",1791980728,"Delete Boitier_capteur_env.stl"],
+["14e232f132486806d23d2479f533b1b3d65752d6",1791884383,"Add files via upload"],
+["b5d76f9eea1c3de42e486e68cacd423dcb284c67",1791884367,"Delete BOX.stl"],
+["7983a58e05c65839781f470c7a3848d93a96dbf6",1791883934,"Add files via upload"],
+["55e0b69d291d61eab84d68055ea61045826bde4f",1791883918,"Delete Boitier_capteur_env_top.stl"],
+["8974e568ac52af88e5d5056298265e4cd6ad39ec",1791883909,"Delete Boitier_capteur_env.stl"],
+["75c478683cf3735101ee789d7255424b65eac342",1791792603,"Update test_ffmpeg_linux.py"],
+["e6b075086c28314af334c0c081ff7d92601cf228",1791548588,"Add files via upload"],
+["822facc1f3cc8ad5ae23087e4fb82fb103072c2d",1791548572,"Delete festival+bracelet+rings+-+none.stl"],
+["cbd186971d0ed69df6f81bd9bd3c182ec6931a54",1791548563,"Delete festival+bracelet+rings+-+none+braking+survey.stl"],
+["16249044b46e96a78fff1a7f5477ccecd116fc9e",1791548552,"Delete Boitier.stl"],
+["94441020c46f5e73136eec42408345e7556e113e",1791382673,"Add files via upload"],
+["0a22aba57f3225e263e976192b3f2d119dab5825",1791293797,"Add files via upload"],
+["0cb4decdafc284407f4eeabb92c773b72b40b10a",1791274988,"Delete README.md"],
+["1711199b0dc70d2634982ae8cceb4187c98bd520",1791206186,"Create test_ffmpeg_linux.py"],
+["0795ebb6aa9e007729232f3208264937319fea3d",1791205818,"Refactor camera streaming logic in test_ffmpeg.py"],
+["7cf675d3fc479b89a67319cab901abc046c135b1",1791191085,"Add files via upload"],
+["b549e84d6690b5916f067cd46ee0f96a57ec3d5d",1791191070,"Delete Plan_de_tresorerie.xlsx"],
+["77339b961036f002b726ea0c7faf796ff3085648",1791191061,"Delete Source_ADS.txt"],
+["eb1da5e851b3c617f36d771d3eec25b68ca6a668",1791191053,"Delete plats.pdf"],
+["091f0893b3c084e8842415c583763422048af9b7",1791191043,"Delete SWOT.pdf"],
+["06a382513cb6fb1de96f6a4d8d14abae32fca414",1791191035,"Delete CV Mathilde_2026.pdf"],
+["27d73a8bbc5b7a2e4431c34c365402cd8e23aa6e",1791191027,"Delete CV Hugo.pdf"],
+["773835f22c2f550732706f30a6cc92485449dc50",1791191019,"Delete Business-plan.xlsx"],
+["fa0dfd13497b597421fe533a7768571457b6f188",1791191006,"Delete Brevets.pdf"],
+["465a73309f1aa0471c3c190beae115030cb18eda",1781601399,"Update README.md"],
+["5f92316744e61a6f457f0dac59477bd3c70a9c80",1761146114,"Delete video.txt"],
+["ceee8ca84433c609fba7e95b1857580a7221a655",1761146104,"Delete swap.txt"],
+["2619c6386a448ac00c2a0c2ef5c847555dc4f5f3",1761146093,"Delete prompt_gpt.txt"],
+["51dfad739e7b81f3cc00ab9dc614601e06aaf329",1761146084,"Delete creation.txt"],
+["265f78b6925a636447eb079b30ca73e8f30fa191",1761138567,"Add files via upload"],
+["cbd7e8c98f0cfd8029fd5b07bac3d1e5e2555291",1761137312,"Add files via upload"],
+["5ad68861372ca8b05a98112ee31b2f81f029f8e4",1761136720,"Add files via upload"],
+["93187690bfd30ea2b5d022a0ae715b3e2ab59715",1744798886,"Create video.txt"],
+["90b07858740d4a7e9761edc7bb45ee322cbac25d",1744285652,"Update Source_ADS.txt"],
+["3ee59d49cfb0828082e13528130fb6429b75bbcf",1744285596,"Create Source_ADS.txt"],
+["8a2f1f51dcc9fbcce86779b16ce0093b1793ebac",1744285572,"Delete Webcam_laptop v3.stl"],
+["5f7658286b2858e88b8eef6157ad2f07fa20b759",1744285561,"Delete LP Spool (AFT) Rev B.stl"],
+["29fefbd86941accf24c6d00d51acc8603c0aaffb",1738062335,"Add files via upload"],
+["311bef7bb115a7baafa0f3d04ff8215f63cf377b",1738052628,"Update swap.txt"],
+["fc6108d8542caeaea7128652f3e07ee501c03b0e",1738052586,"Delete Fuel Injector (No Supports).stl"],
+["33d9b807fa754227c4e5686f51c7ada34356a535",1737640220,"Delete Pochoir_logo_stade_rochelais v4.stl"],
+["855e587ccb9b85d32b9bf8001ee652d0238d8c05",1737627858,"Delete Combustion Lining Rev B.stl"],
+["5f3c289514cef99963d6e5a0fdfeac8c12c95c1e",1737620117,"Add files via upload"],
+["109aba9e4e2f0ce0c40f07a6926eea4b56e73f17",1737620104,"Delete Stand.stl"],
+["b42884aaa5d262f89dda591e0c5ee1172f930cc6",1737620095,"Delete HPC Stator Stage 5 Rev B.stl"],
+["29b3e7be9555b7edd420b3fc3267394adc658685",1737620086,"Delete HPC Stator Stage 4 Rev B.stl"],
+["bfa6903bf59e9bbd564951e0a2d2749314d00905",1737620078,"Delete HPC Stator Stage 3 Rev B.stl"],
+["6e2a0c31ccc0ead0f5aef7a1a08d8bd42a5aca1f",1737620069,"Delete HPC Stator Stage 2 Rev B.stl"],
+["715ba55eb54c713ed70348bdfaa92dfff243d9c3",1737620061,"Delete HPC Stator Stage 1 Rev B.stl"],
+["d3bbd6d791c149d52f3a3c2dc78e154a13cd0efd",1737547517,"Add files via upload"],
+["a13ab46025d2a8e55097a3d233b78cf3a1e06386",1737547481,"Delete Webcam_laptop v1.stl"],
+["b56f45bfd3d6e18d884780d797d1892d04a9f116",1737547473,"Delete LPT Stator Stage 4 Rev B.stl"],
+["9c7e6884ecf488881e2f5ba13d73f2cab2847b16",1737547454,"Delete LPT Stator Stage 3 Rev B.stl"],
+["a0e71335e721c11038ac538193f59f06ef6abcff",1737547352,"Delete LPT Stator Stage 2 Rev B.stl"],
+["a8820ce237ab40a5083eefddb9ff8bfd1652fbea",1737547344,"Delete LPT Stator Stage 1 Rev B.stl"],
+["a7b2a70098e4828ac72c06e379ca63f11d520e7f",1737538201,"Add files via upload"],
+["1b3d1cf3898a7640a21109f0d8f87b6adaf29a8c",1737538163,"Delete Fan Rev B.stl"],
+["35f4fb4da3d53eb8c67d5e0b08214adb65eb7e70",1737106910,"Delete Swirl Dome Plate Rev A.stl"],
+["aa0d9c978e030b032c754cc2ee6d1d058ff0d0d8",1737106900,"Delete LPT Stage 4 Rev B.stl"],
+["96c583fd633d5499f9fbf4bb3662af70dceb40ee",1737106890,"Delete LPT Stage 3 Rev B.stl"],
+["724e60d075d071ba6a1da5ae9862559a9f142a0f",1737106882,"Delete LPT Stage 2 Rev B.stl"],
+["7d3a6ad31883b84e9db7f4461b8578c842d3d6c7",1736950393,"Create README.md"],
+["96e5d360dfbc6b2a4cfbeef04a177216d09d6321",1736950248,"Delete LPT Stage 1 Rev B.stl"],
+["0a39b84a587cbba07dadd65924d2fd6f8af84135",1736950240,"Delete HPC Stage 5 Rev B.stl"],
+["09634cfc10d10a1c02b40490731007637e9a9be5",1736950230,"Delete HPT Rev B.stl"],
+["069356048aeb20eabf5ac9bc3420f2f259c9e9c8",1736950213,"Delete HPC Stage 4 Rev B.stl"],
+["9fbe7462c592850d8c0bdd0f880e092812baa701",1736950206,"Delete HPC Stage 3 Rev B.stl"],
+["774b6359b7185df37f168b672779f7f5d3d6984f",1736950197,"Delete HPC Stage 2 Rev B.stl"],
+["4e62ef9e7edb01278caeea2711fd0e191a44830b",1736950189,"Delete HPC Stage 1 Rev B.stl"],
+["76391860049e998b69e6c7b8764037787285d83a",1736758184,"Add files via upload"],
+["1fc074f23cacd58880a80cb5834e199e4e1995e7",1736758162,"Add files via upload"],
+["256c2a90605b72172fdfbdf38d73677d64679097",1729064923,"Update swap.txt"],
+["4a28ce8df18dc27d734fa33f419b6d09d09b735d",1728632228,"Create swap.txt"],
+["20ca386e407de4eeb0dcac82d4381fffe2138bfa",1725181325,"Create prompt_gpt.txt"],
+["857a47d97010eb98758ea5687d1bb708a628dcdf",1719318352,"Add files via upload"]];
+
+const $=i=>document.getElementById(i), DAY=864e5;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fmt=(d,o)=>new Intl.DateTimeFormat('fr-FR',o).format(d);
+const short=d=>fmt(d,{day:'numeric',month:'short'}), long=d=>fmt(d,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const pl=n=>`${n} commit${n>1?'s':''}`;
+const midnight=(d,add=0)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+add);
+let commits=SNAP, days=DEFAULT_DAYS, buckets=[], sel=-1, drawn=0;
+try{days=clamp(localStorage.getItem('commits-days'))||DEFAULT_DAYS}catch{}
+function clamp(v){const n=Math.floor(+v);return n>=1?Math.min(n,365):0}
+
+function draw(){
+  const now=new Date(), start=midnight(now,1-days), step=days>92?7:1, n=Math.ceil(days/step), first=days-n*step;drawn=+midnight(now);
+  buckets=Array.from({length:n},(_,i)=>({a:midnight(start,Math.max(0,first+i*step)),b:midnight(start,first+(i+1)*step-1),c:[]}));
+  const perDay={};let total=0;
+  for(const c of commits){
+    const d=new Date(c[1]*1e3), k=Math.round((midnight(d)-start)/DAY);
+    if(k<0||k>=days)continue;
+    buckets[Math.floor((k-first)/step)].c.push(c);perDay[k]=(perDay[k]||0)+1;total++;
+  }
+  const max=Math.max(1,...buckets.map(b=>b.c.length)), best=Object.entries(perDay).sort((x,y)=>y[1]-x[1])[0];
+  $('title').textContent=`${total?pl(total):'Aucun commit'} en ${days} jour${days>1?'s':''}`;
+  $('facts').innerHTML=total?`<span>${Object.keys(perDay).length} jour${Object.keys(perDay).length>1?'s':''} avec commit</span><span>Maximum : ${best[1]} le ${short(midnight(start,+best[0]))}</span>`:'';
+  $('plot').innerHTML=buckets.map(b=>`<i class="${b.c.length?'':'z'}"><b style="height:${b.c.length?b.c.length/max*100+'%':'6px'}"></b></i>`).join('');
+  $('from').textContent=short(start);$('unit').textContent=step>1?'une barre par semaine':'une barre par jour';
+  $('days').value=days;
+  document.querySelectorAll('[data-d]').forEach(e=>e.setAttribute('aria-pressed',+e.dataset.d===days));
+  pick(-1);
+}
+function hover(i){
+  const b=buckets[i];
+  [...$('plot').children].forEach((e,k)=>e.classList.toggle('on',k===i));
+  $('read').textContent=b?`${+b.a===+b.b?long(b.a):short(b.a)+' – '+short(b.b)} : ${b.c.length?pl(b.c.length):'aucun commit'}`:'Survolez ou touchez une barre';
+}
+function pick(i){
+  sel=i;hover(i);$('all').hidden=i<0;
+  const groups=new Map();
+  for(const c of (i<0?buckets.flatMap(b=>b.c):buckets[i].c).slice().sort((x,y)=>y[1]-x[1])){
+    const k=+midnight(new Date(c[1]*1e3));groups.has(k)||groups.set(k,[]);groups.get(k).push(c);
+  }
+  $('list').innerHTML=[...groups].map(([k,g])=>`<h2>${long(new Date(k))}</h2><ul>${g.map(c=>`<li><time class="soft">${fmt(new Date(c[1]*1e3),{hour:'2-digit',minute:'2-digit'})}</time><span>${esc(c[2])}</span><a class="soft" href="https://github.com/${REPO}/commit/${encodeURIComponent(c[0])}" target="_blank" rel="noopener">${esc(c[0].slice(0,7))}</a></li>`).join('')}</ul>`).join('');
+}
+function setDays(v){const n=clamp(v);if(!n)return;days=n;try{localStorage.setItem('commits-days',n)}catch{}draw()}
+
+const at=e=>{const r=$('plot').getBoundingClientRect();return Math.max(0,Math.min(buckets.length-1,Math.floor((e.clientX-r.left)/r.width*buckets.length)))};
+$('plot').onpointermove=e=>hover(at(e));
+$('plot').onpointerleave=()=>hover(sel);
+$('plot').onclick=e=>{const i=at(e);pick(i===sel?-1:i)};
+$('plot').onkeydown=e=>{
+  const n=buckets.length;
+  if(e.key==='ArrowLeft')pick(sel<0?n-1:Math.max(0,sel-1));
+  else if(e.key==='ArrowRight')pick(sel<0?0:Math.min(n-1,sel+1));
+  else if(e.key==='Escape')pick(-1);else return;
+  e.preventDefault();
+};
+$('all').onclick=()=>pick(-1);
+$('form').onsubmit=e=>{e.preventDefault();setDays($('days').value)};
+$('days').onchange=e=>setDays(e.target.value);
+document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>setDays(b.dataset.d));
+addEventListener('claude:export',e=>e.detail.setRows('#list',commits.map(c=>({Date:new Date(c[1]*1e3).toLocaleString('fr-FR'),Message:c[2],Lien:`https://github.com/${REPO}/commit/${c[0]}`}))));
+
+// Lecture en direct (60 requêtes/h sans jeton) ; en cas d'échec on garde la copie.
+async function live(){
+  const out=[], since=midnight(new Date(),-365).toISOString();
+  for(let p=1;;p++){
+    const r=await fetch(`https://api.github.com/repos/${REPO}/commits?author=${AUTHOR}&since=${since}&per_page=100&page=${p}`,{signal:AbortSignal.timeout(1e4)});
+    if(!r.ok)throw new Error(r.status);
+    const j=await r.json();
+    out.push(...j.map(c=>[c.sha,Date.parse(c.commit.author.date)/1e3,c.commit.message.split('\n')[0]]));
+    if(j.length<100)return out;
+  }
+}
+async function refresh(){
+  try{const c=await live(), same=JSON.stringify(c)===JSON.stringify(commits)&&drawn===+midnight(new Date());commits=c;$('state').textContent='en direct, lu à '+fmt(new Date(),{hour:'2-digit',minute:'2-digit'});if(!same)draw()}
+  catch{if(commits===SNAP)$('state').textContent='copie du '+fmt(new Date(SNAP_AT*1e3),{dateStyle:'long',timeStyle:'short'})}
+}
+$('repo').textContent=REPO;$('repo').href='https://github.com/'+REPO;
+$('state').textContent='chargement…';
+draw();refresh();setInterval(refresh,6e5);
+}</script></body></html>
