@@ -1,8 +1,8 @@
 {
- "skill": "0c962cd2.5342e707",
+ "skill": "0c962cd2.1065432b",
  "harness": "1.1",
  "name": "Commits GitHub",
- "prompt": "Un widget iPhone avec l'historique de mes commits sur les x derniers jours, avec la visualisation du profil GitHub : la grille et les carrés verts qui changent de teinte en fonction du nombre de commits",
+ "prompt": "Un widget iPhone avec l'historique de mes commits sur les x derniers jours, avec la visualisation du profil GitHub : la grille et les carrés verts qui changent de teinte en fonction du nombre de commits, sur toutes les branches du dépôt",
  "look": {
   "level": 2,
   "style": "Green year grid",

@@ -1,5 +1,5 @@
 // Commits GitHub des x derniers jours, en grille de contributions.
-const REPO = "Dark-OBELIX/Data_transfer", AUTHOR = "Dark-OBELIX";
+const REPO = "Dark-OBELIX/Data_transfer", AUTHOR = "Dark-OBELIX", MAIN = "main", MAX_BRANCHES = 20;
 const SMALL_DAYS = 90, PERIODS = [180, 365];   // jours : petit format, puis les 2 vues du bouton
 const LANG = "fr-FR";
 
@@ -87,16 +87,25 @@ widget = {
   refreshMinutes: 60,
   leftOut: { small: ["period", "refresh"] },
   async load(ctx) {
-    const end = today(ctx), since = new Date((end - 366) * DAY).toISOString().slice(0, 10), all = [];
-    for (let page = 1; page <= 10; page++) {
-      const r = await fetch(`https://api.github.com/repos/${REPO}/commits?author=${AUTHOR}&per_page=100&page=${page}&since=${since}T00:00:00Z`);
-      if (!r.ok) throw new Error("HTTP " + r.status + " for commits: " + (await r.text()).slice(0, 200));
+    const since = new Date((today(ctx) - 366) * DAY).toISOString().slice(0, 10), found = new Map();
+    const get = async path => {
+      const r = await fetch(`https://api.github.com/repos/${REPO}/${path}`);
+      if (!r.ok) throw new Error("HTTP " + r.status + " for " + path.split("?")[0] + ": " + (await r.text()).slice(0, 200));
       const part = await r.json();
-      if (!Array.isArray(part)) throw new Error("commits: not a list");
-      all.push(...part);
-      if (part.length < 100) break;
+      if (!Array.isArray(part)) throw new Error(path.split("?")[0] + ": not a list");
+      return part;
+    };
+    // main d'abord, puis les autres branches ; un commit présent sur plusieurs branches compte 1 fois
+    const branches = (await get("branches?per_page=100")).sort((a, b) => (b.name === MAIN) - (a.name === MAIN)).slice(0, MAX_BRANCHES);
+    for (const b of branches) {
+      if (found.has(b.commit?.sha)) continue;   // déjà fusionnée : tout son historique est connu
+      for (let page = 1; page <= 10; page++) {
+        const part = await get(`commits?sha=${encodeURIComponent(b.name)}&author=${AUTHOR}&per_page=100&page=${page}&since=${since}T00:00:00Z`);
+        for (const c of part) found.set(c.sha, c);
+        if (part.length < 100) break;
+      }
     }
-    const perDay = {}, rows = all.map(c => [c.sha, Date.parse(c.commit?.author?.date), String(c.commit?.message ?? "").split("\n")[0].slice(0, 120)]).filter(c => c[1]);
+    const perDay = {}, rows = [...found.values()].map(c => [c.sha, Date.parse(c.commit?.author?.date), String(c.commit?.message ?? "").split("\n")[0].slice(0, 120)]).filter(c => c[1]);
     for (const [, ms] of rows) { const d = dayOf(ms, ctx.timeZone); perDay[d] = (perDay[d] ?? 0) + 1; }
     ctx.state.perDay = perDay;
     ctx.state.latest = rows.sort((a, b) => b[1] - a[1]).slice(0, 30);
